@@ -94,7 +94,19 @@ THEME = {
     "tag_on":     CSI + "44m" + CSI + "33;1m",
     "bar_done":   CSI + "44m" + CSI + "37;1m",
     "bar_todo":   CSI + "47m" + CSI + "30m",
+    "hint":       CSI + "44m" + CSI + "37;1m",    # bold white on blue
 }
+
+
+HINT_MSGBOX  = "Enter: OK   Esc: cancel"
+HINT_YESNO   = "Tab / ← →: switch   Enter: confirm   Esc: cancel"
+HINT_INPUT   = "Tab: switch   Enter: confirm   Esc: cancel"
+HINT_MENU    = ("↑ ↓: move   letter: jump to item   "
+                "Enter: pick   Esc: cancel")
+HINT_RADIO   = ("↑ ↓: move   Space: select   Tab: switch   "
+                "Enter: confirm   Esc: cancel")
+HINT_CHECK   = ("↑ ↓: move   Space: toggle   Tab: switch   "
+                "Enter: confirm   Esc: cancel")
 
 
 def theme(**kwargs) -> None:
@@ -281,6 +293,18 @@ def _fill_screen() -> None:
     _puts("".join(parts))
 
 
+def _draw_hint(text: str) -> None:
+    """Render a one-line keybinding hint on the bottom row of the screen."""
+    rows, cols = _term_size()
+    if len(text) > cols - 2:
+        text = text[: cols - 2]
+    pad = max(0, (cols - len(text)) // 2)
+    line = " " * pad + text
+    line = line + " " * max(0, cols - len(line))
+    line = line[:cols]
+    _puts(_move(rows, 1) + THEME["hint"] + line + RESET)
+
+
 def _draw_box(top: int, left: int, height: int, width: int,
               title: Optional[str] = None,
               footer: Optional[str] = None) -> None:
@@ -414,7 +438,8 @@ def _run_buttons(text: str, title: str,
                  buttons: Sequence[str],
                  focus: int,
                  height: Optional[int],
-                 width: Optional[int]) -> Optional[int]:
+                 width: Optional[int],
+                 hint: str = HINT_MSGBOX) -> Optional[int]:
     cur = focus
     with _RawTerminal():
         while True:
@@ -431,6 +456,7 @@ def _run_buttons(text: str, title: str,
             _draw_box(top, left, h, w, title=title)
             _draw_text(top + 1, left + 2, w - 4, lines[:text_avail])
             _draw_buttons(top + h - 2, left + 1, w - 2, buttons, cur)
+            _draw_hint(hint)
             _flush()
 
             k = _read_key()
@@ -464,7 +490,8 @@ def yesno(text: str, title: str = "Question",
           yes_label: str = "Yes", no_label: str = "No") -> Optional[bool]:
     """Yes/No prompt. Returns True/False, or None if user pressed Esc."""
     focus = 0 if default_yes else 1
-    res = _run_buttons(text, title, [yes_label, no_label], focus, height, width)
+    res = _run_buttons(text, title, [yes_label, no_label], focus, height, width,
+                       hint=HINT_YESNO)
     if res is None:
         return None
     return res == 0
@@ -514,6 +541,7 @@ def _run_input(text: str, title: str, default: str,
             _draw_buttons(top + h - 2, left + 1, w - 2, buttons,
                           -1 if focus == 0 else focus - 1)
 
+            _draw_hint(HINT_INPUT)
             if focus == 0:
                 _puts(_move(field_row, field_col + (cursor - scroll)))
                 _puts(CSI + "?25h")
@@ -686,6 +714,7 @@ def _run_menu(text: str, title: str,
             cline = cline + " " * (list_w - len(cline))
             cstyle = THEME["item_on"] if cursor == cancel_idx else THEME["item"]
             _puts(_move(cancel_row, list_left) + cstyle + cline + RESET)
+            _draw_hint(HINT_MENU)
             _flush()
 
             ev = _read_key()
@@ -813,6 +842,7 @@ def _run_list(text: str, title: str,
 
             _draw_buttons(top + h - 2, left + 1, w - 2, buttons,
                           -1 if focus == 0 else focus - 1)
+            _draw_hint(HINT_CHECK if kind == "check" else HINT_RADIO)
             _flush()
 
             k = _read_key()
